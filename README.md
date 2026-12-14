@@ -33,8 +33,8 @@ NAS 默认拉取 RoamKeep 和 `guohuiyuan/go-music-api:latest`，不开放端口
 ## 自动发布到 Docker Hub
 
 1. 在 Docker Hub 创建 `roamkeep` 仓库，选择可见性，生成有读写权限的访问令牌。
-2. 在 GitHub 仓库 **Settings → Secrets and variables → Actions** 添加变量 `DOCKERHUB_USERNAME`（用户名）和密钥 `DOCKERHUB_TOKEN`（令牌）。不要把令牌写入项目。
-3. 推送 `main` 自动测试并发布 `latest`；推送 `v*` 标签发布同名版本。两者均提供 `sha-<完整提交哈希>`，支持 Linux amd64 和 arm64。PR 只测试和构建，不发布。要固定版本，将 NAS 的 `ROAMKEEP_IMAGE` 改为已发布的版本标签。
+2. 在 GitHub 仓库 **Settings → Secrets and variables → Actions → Repository secrets** 添加 `DOCKERHUB_USERNAME`（用户名）和 `DOCKERHUB_TOKEN`（令牌）。不要把令牌写入项目。
+3. 推送 `main` 自动测试并发布 `latest`；推送 `v*` 标签发布同名版本。两者均提供 `sha-<完整提交哈希>`，支持 Linux amd64 和 arm64。PR 只测试和构建，不发布。构建使用 GitHub Actions 的 Docker 层缓存。要固定版本，将 NAS 的 `ROAMKEEP_IMAGE` 改为已发布的版本标签。
 
 ## 从推荐到归档
 
@@ -71,4 +71,4 @@ docker compose exec roamkeep python -m roamkeep cleanup --dry-run # 预览清理
 
 ## 测试
 
-GitHub Actions 运行 `python -m unittest discover -s tests`。如果手头已有 Navidrome 0.65.0 程序，可将其路径设为 `NAVIDROME_TEST_BIN`，再运行 `python tests/run_e2e.py`，验证推荐、取流、移库和清理。联测使用合成音频，不下载测试程序，也不连接正式 NAS。两类测试都需要 PATH 中的 FFmpeg / FFprobe。
+GitHub Actions 运行 `python -m unittest discover -s tests`。如果手头已有 Navidrome 0.65.0 程序，可将其路径设为 `NAVIDROME_TEST_BIN`，再运行 `python tests/run_e2e.py`，验证推荐、取流、移库和清理。联测使用合成音频，不下载测试程序，也不连接正式 NAS。CI 不额外安装 FFmpeg；没有 FFmpeg / FFprobe 时会跳过依赖它们的单测。联测需要两者。
