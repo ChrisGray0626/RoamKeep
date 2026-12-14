@@ -1,8 +1,16 @@
 # RoamKeep
 
-在箭头音乐里听到库外推荐，**点红心才存进正式曲库**。播放或加入歌单不会归档，取消红心也不会删除已归档的文件。
+**用原来的播放器听新歌，喜欢的才留进 Navidrome 曲库。**
 
-ListenBrainz 提供推荐，RoamKeep 获取并缓存音频，Navidrome 管理播放、歌单和收藏。RoamKeep 通过 Subsonic API 读写曲库信息，直接操作指定目录，不读取 `navidrome.db`。
+Navidrome 可以从已有曲库里推荐音乐，ListenBrainz 也能告诉你下一首值得听什么。但一首库外的歌，光出现在推荐清单里，还不能在 Navidrome 里播放。通常你得自己找音源、保存文件、扫描入库；听完不喜欢，还得回头清理。
+
+RoamKeep 把这段接起来，让你**先听，再决定留不留**：
+
+1. **先放进发现库。** 读取 ListenBrainz 的每周推荐，复用库内已有的录音；对找得到可保存完整音频的库外歌曲，先缓存，不直接放进正式库。
+2. **用原来的播放器听。** 箭头音乐等客户端直接连接 Navidrome，打开「RoamKeep · 发现」就能听这批歌。原生漫游也可能选中它们，但不强行插歌。
+3. **点红心才留。** 对缓存曲目点红心，RoamKeep 就把文件移入正式库。未收藏的缓存默认满 7 天后可清理；当前发现歌单中的歌曲和正在播放的歌曲暂不删除。
+
+不换播放器、不加网关、不读取 `navidrome.db`。RoamKeep 只通过 Subsonic API 和你配置的目录工作。
 
 ## 快速部署
 
@@ -34,7 +42,7 @@ NAS 默认拉取 RoamKeep 和 `guohuiyuan/go-music-api:latest`，不开放端口
 
 1. 在 Docker Hub 创建 `roamkeep` 仓库，选择可见性，生成有读写权限的访问令牌。
 2. 在 GitHub 仓库 **Settings → Secrets and variables → Actions → Repository secrets** 添加 `DOCKERHUB_USERNAME`（用户名）和 `DOCKERHUB_TOKEN`（令牌）。不要把令牌写入项目。
-3. 推送 `main` 自动测试并发布 `latest`；推送 `v*` 标签发布同名版本。两者均提供 `sha-<完整提交哈希>`，支持 Linux amd64 和 arm64。PR 只测试和构建，不发布。构建使用 GitHub Actions 的 Docker 层缓存。要固定版本，将 NAS 的 `ROAMKEEP_IMAGE` 改为已发布的版本标签。
+3. 推送 `main` 自动测试并发布 `latest`；推送两段式版本标签（如 `v0.1`）发布同名版本。两者均提供 `sha-<完整提交哈希>`，支持 Linux amd64 和 arm64。PR 只测试和构建，不发布。构建使用 GitHub Actions 的 Docker 层缓存。要固定版本，将 NAS 的 `ROAMKEEP_IMAGE` 改为已发布的版本标签。
 
 ## 从推荐到归档
 
