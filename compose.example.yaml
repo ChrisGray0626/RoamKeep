@@ -1,0 +1,43 @@
+name: roamkeep
+
+services:
+  roamkeep:
+    image: ${ROAMKEEP_IMAGE:?set ROAMKEEP_IMAGE}
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      go-music-api:
+        condition: service_healthy
+        required: false
+    environment:
+      DISCOVERY_DIR: /discovery
+      LIBRARY_DIR: /library
+      NAVIDROME_DISCOVERY_DIR: ${NAVIDROME_DISCOVERY_DIR:-/music/Cache/Discovery}
+      NAVIDROME_LIBRARY_DIR: ${NAVIDROME_LIBRARY_DIR:-/music/Library}
+      INBOX_DIR: /inbox
+      STATE_DIR: /state
+    volumes:
+      - type: bind
+        source: ${DISCOVERY_HOST_DIR:?set DISCOVERY_HOST_DIR}
+        target: /discovery
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LIBRARY_HOST_DIR:?set LIBRARY_HOST_DIR}
+        target: /library
+        bind:
+          create_host_path: false
+      - "./inbox:/inbox"
+      - "./state:/state"
+
+  # Private audio service; no published host port.
+  go-music-api:
+    profiles: [audio]
+    image: ${GO_MUSIC_API_IMAGE:-guohuiyuan/go-music-api:latest}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/system/qr_login/sources"]
+      interval: 10s
+      timeout: 3s
+      start_period: 15s
+      retries: 6

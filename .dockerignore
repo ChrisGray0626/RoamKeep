@@ -1,0 +1,4 @@
+**
+!Dockerfile
+!roamkeep/
+!roamkeep/**/*.py
