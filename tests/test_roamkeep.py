@@ -9,10 +9,10 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 from urllib.parse import parse_qs, urlsplit
 
-from roamkeep.api import (Candidate, DEFAULT_PLAYLIST, LEGACY_PLAYLIST, Navidrome,
+from roamkeep.api import (Candidate, DEFAULT_PLAYLIST, Navidrome,
                           absolute_music_path, relative_music_path)
 from roamkeep.config import load_env, read_env
 from roamkeep.jobs import Curator, rename_new, sha, transfer_file
@@ -168,15 +168,29 @@ class PathTests(unittest.TestCase):
 
 
 class PlaylistTests(unittest.TestCase):
-    def test_renames_only_legacy_managed_playlist(self):
+    def test_creates_with_default_or_custom_name(self):
         nav = Navidrome("http://localhost", "user", "password")
-        with patch.object(nav, "api", return_value={"playlist": {"name": LEGACY_PLAYLIST,
-                                                                 "entry": [{"id": "song"}]}}) as api:
-            self.assertEqual(nav.publish_playlist("managed", DEFAULT_PLAYLIST, ["song"]), "managed")
-            api.assert_called_with("updatePlaylist", playlistId="managed", name=DEFAULT_PLAYLIST)
-        with patch.object(nav, "api", return_value={"playlist": {"name": "My playlist"}}):
-            with self.assertRaises(RuntimeError):
-                nav.publish_playlist("managed", DEFAULT_PLAYLIST, ["song"])
+        self.assertEqual(DEFAULT_PLAYLIST, "RoamKeep·Discovery")
+        for name in (DEFAULT_PLAYLIST, "My Discovery"):
+            with self.subTest(name=name), patch.object(
+                nav, "api", return_value={"playlist": {"id": "managed"}}
+            ) as api:
+                self.assertEqual(nav.publish_playlist(None, name, ["song"]), "managed")
+                api.assert_called_once_with("createPlaylist", name=name, songId=["song"])
+
+    def test_renames_managed_playlist_in_place(self):
+        nav = Navidrome("http://localhost", "user", "password")
+        for old, new in (("RoamKeep · 发现", DEFAULT_PLAYLIST),
+                         ("Music Curator · 发现", DEFAULT_PLAYLIST),
+                         (DEFAULT_PLAYLIST, "My Discovery")):
+            with self.subTest(old=old, new=new), patch.object(
+                nav, "api", return_value={"playlist": {"name": old, "entry": [{"id": "song"}]}}
+            ) as api:
+                self.assertEqual(nav.publish_playlist("managed", new, ["song"]), "managed")
+                self.assertEqual(api.call_args_list, [
+                    call("getPlaylist", id="managed"),
+                    call("updatePlaylist", playlistId="managed", name=new),
+                ])
 
 
 class MoveTests(unittest.TestCase):

@@ -10,8 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
-DEFAULT_PLAYLIST = "RoamKeep · 发现"
-LEGACY_PLAYLIST = "Music Curator · 发现"
+DEFAULT_PLAYLIST = "RoamKeep·Discovery"
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
@@ -110,9 +109,7 @@ class Navidrome:
             return self.api("createPlaylist", name=name, songId=ids)["playlist"]["id"]
         playlist = self.api("getPlaylist", id=pid)["playlist"]
         if playlist["name"] != name:
-            if name != DEFAULT_PLAYLIST or playlist["name"] != LEGACY_PLAYLIST:
-                raise RuntimeError("managed playlist renamed; refusing to overwrite")
-            # Migrate only the recorded managed playlist, keeping its ID intact.
+            # Apply the configured name to the managed playlist without changing its ID.
             self.api("updatePlaylist", playlistId=pid, name=name)
         if [x["id"] for x in playlist.get("entry", [])] != ids:
             self.api("createPlaylist", playlistId=pid, songId=ids)

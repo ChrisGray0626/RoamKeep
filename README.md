@@ -1,13 +1,13 @@
 # RoamKeep
 
-**用原来的播放器听新歌，喜欢的才留进 Navidrome 曲库。**
+**在 Navidrome 里听到库外的新歌，喜欢就点红心入库。**
 
-Navidrome 可以从已有曲库里推荐音乐，ListenBrainz 也能告诉你下一首值得听什么。但一首库外的歌，光出现在推荐清单里，还不能在 Navidrome 里播放。通常你得自己找音源、保存文件、扫描入库；听完不喜欢，还得回头清理。
+Navidrome 的漫游和推荐只能播放已扫描入库的歌曲。即使用 ListenBrainz 等服务找到了库外推荐，Navidrome 也不会自动下载音频，那首歌还是听不到。详见 [Navidrome 官方文档](https://www.navidrome.org/docs/usage/integration/discover-music/)。
 
-RoamKeep 把这段接起来，让你**先听，再决定留不留**：
+RoamKeep 补上从库外推荐到播放的这一步：有可用音源就下载到发现库，让你不用切换播放器就能试听，喜欢的再收入正式库。
 
 1. **先放进发现库。** 读取 ListenBrainz 的每周推荐，复用库内已有的录音；对找得到可保存完整音频的库外歌曲，先缓存，不直接放进正式库。
-2. **用原来的播放器听。** 箭头音乐等客户端直接连接 Navidrome，打开「RoamKeep · 发现」就能听这批歌。原生漫游也可能选中它们，但不强行插歌。
+2. **用原来的播放器听。** 箭头音乐等客户端直接连接 Navidrome，打开「RoamKeep·Discovery」就能听这批歌。原生漫游也可能选中它们，但不强行插歌。
 3. **点红心才留。** 对缓存曲目点红心，RoamKeep 就把文件移入正式库。未收藏的缓存默认满 7 天后可清理；当前发现歌单中的歌曲和正在播放的歌曲暂不删除。
 
 不换播放器、不加网关、不读取 `navidrome.db`。RoamKeep 只通过 Subsonic API 和你配置的目录工作。
@@ -44,7 +44,7 @@ NAS 默认拉取 RoamKeep 和 `guohuiyuan/go-music-api:latest`，不开放端口
 2. 在 GitHub 仓库 **Settings → Secrets and variables → Actions → Repository secrets** 添加 `DOCKERHUB_USERNAME`（用户名）和 `DOCKERHUB_TOKEN`（令牌）。不要把令牌写入项目。
 3. 推送 `main` 自动测试并发布 `latest`；推送两段式版本标签（如 `v0.1`）发布同名版本。两者均提供 `sha-<完整提交哈希>`，支持 Linux amd64 和 arm64。PR 只测试和构建，不发布。构建使用 GitHub Actions 的 Docker 层缓存。要固定版本，将 NAS 的 `ROAMKEEP_IMAGE` 改为已发布的版本标签。
 
-## 从推荐到归档
+## 从发现到归档
 
 **1. 刷新推荐。** 启动时读取 Weekly Exploration，此后每 12 小时刷新一次（`REFRESH_MINUTES=720`）。按录音 MBID 去重，复用已确认的库内录音。`DISCOVERY_LIMIT=0` 表示不限；正整数只限制每轮新增量，不保证命中数。
 
@@ -52,9 +52,9 @@ NAS 默认拉取 RoamKeep 和 `guohuiyuan/go-music-api:latest`，不开放端口
 
 优先使用通过校验的原生 FLAC，否则保留首个可用的完整版本。跳过试听、受限和无效音轨；只保存有权下载的内容。按**所选音源**标注的时长校验并完整解码，保留实际版本的标签，尽量补齐 FLAC/MP3 封面和同名 `.lrc` 歌词。
 
-**3. 发布与漫游。** 缓存文件经 Navidrome 扫描并确认曲目 ID 后，RoamKeep 用本期可播放曲目替换「RoamKeep · 发现」的内容；无结果时保留原歌单。刷新歌单本身不删文件。
+**3. 更新发现歌单。** 缓存文件经 Navidrome 扫描后，RoamKeep 用本期可播放曲目更新发现歌单。默认名称是 `RoamKeep·Discovery`，可在 `.env` 中用 `PLAYLIST_NAME` 修改。保留 `state/` 时，下次有可播放结果的刷新会按原 ID 更新名称及曲目；没有结果则不改歌单。刷新不删除音乐文件。
 
-「音乐漫游」沿用客户端和 Navidrome 的原生选歌逻辑，新收录的歌曲可能进入队列，但不强制每次都出现。想直接试听本期所有结果，打开「RoamKeep · 发现」歌单。
+「音乐漫游」沿用客户端和 Navidrome 的原生选歌逻辑，新收录的歌曲可能进入队列，但不强制每次都出现。想直接试听本期所有结果，打开 RoamKeep 的发现歌单。
 
 **4. 红心归档。** 默认每 60 秒检查红心（`ARCHIVE_SECONDS=60`）。核对曲目 ID 和缓存路径后，连同歌词一起移库。同名不覆盖，跨卷先校验副本再移除源文件。重新扫描后核对原 ID、目标路径和播放次数；身份核对失败时尝试回退。
 
