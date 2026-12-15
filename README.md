@@ -1,5 +1,6 @@
 # RoamKeep
 
+# TODO 小写时的 RoamKeep，是否应当全部修改为 roam-keep？README，是给第一次浏览本项目的人看的，其参考其他开源项目，控制篇幅撰写；项目的内部逻辑实现，偏开发侧的内容看是也写在其中还是另开一个合适的文档；注释等内容请统一使用中文；[.gitattributes](.gitattributes) 是否有用，无用则移除。
 **在 Navidrome 里听到库外的新歌，喜欢就点红心入库。**
 
 Navidrome 的漫游和推荐只能播放已扫描入库的歌曲。即使用 ListenBrainz 等服务找到了库外推荐，Navidrome 也不会自动下载音频，那首歌还是听不到。详见 [Navidrome 官方文档](https://www.navidrome.org/docs/usage/integration/discover-music/)。

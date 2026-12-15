@@ -1,5 +1,5 @@
 name: roamkeep
-
+# TODO 正常使用时是只会配置 compose 文件，不会碰到 .env 的，请重新梳理与其的逻辑关系。
 services:
   roamkeep:
     image: ${ROAMKEEP_IMAGE:?set ROAMKEEP_IMAGE}
