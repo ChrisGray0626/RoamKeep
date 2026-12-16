@@ -1,4 +1,4 @@
-"""Best-effort album metadata, artwork and lyrics for an already matched recording."""
+"""读取 GoMusic 的歌词，并补写已下载曲目的封面和专辑艺人标签。"""
 import logging
 import re
 import subprocess
@@ -6,10 +6,10 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .api import json_get
+from ...common.http import json_get
 
 
-# Search providers return catalogue artwork URLs; never turn those into local requests.
+# 搜索来源返回的是目录封面网址，不要将其转换成本地文件请求。
 ARTWORK_DOMAINS = {
     "netease": ("music.126.net",),
     "qq": ("gtimg.cn", "qpic.cn"),
@@ -19,29 +19,13 @@ ARTWORK_DOMAINS = {
 }
 
 
-def public_cover_url(source, url):
-    if not isinstance(url, str) or not url:
-        return ""
-    try:
-        parsed = urlsplit(url)
-        if (parsed.scheme not in ("https", "http") or parsed.username is not None
-                or parsed.port not in (None, 80 if parsed.scheme == "http" else 443)):
-            return ""
-        host = parsed.hostname or ""
-        if any(host == domain or host.endswith("." + domain) for domain in ARTWORK_DOMAINS.get(source, ())):
-            return url
-    except ValueError:
-        pass
-    return ""
-
-
 def lyrics_for(base, params):
     try:
         response = json_get(base + "/api/v1/music/lyric", params, 6)
         text = (response.get("data") or {}).get("lyric")
         if response.get("code") == 200 and isinstance(text, str) and len(text) <= 262144:
             text = text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n").strip()
-            # Sidecars are LRC, not placeholders or timestamps manufactured from plain text.
+            # 附属歌词必须是 LRC 文件；不要用占位内容或纯文本时间戳代替。
             if "\x00" not in text and any(re.match(r"^\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]\s*\S", line)
                                           for line in text.splitlines()):
                 return text + "\n"
@@ -51,7 +35,7 @@ def lyrics_for(base, params):
 
 
 def add_cover(path, extension, cover_url, open_image):
-    """Return an enriched sibling file, or the original on any artwork failure."""
+    """返回补充信息后的同目录文件；封面处理失败时返回原文件。"""
     if extension not in (".flac", ".mp3") or not cover_url:
         return path
     image_path = None
@@ -106,3 +90,19 @@ def add_album_artist(path, extension, artist):
     except (OSError, ValueError, subprocess.SubprocessError):
         output.unlink(missing_ok=True)
         return path
+
+
+def public_cover_url(source, url):
+    if not isinstance(url, str) or not url:
+        return ""
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme not in ("https", "http") or parsed.username is not None
+                or parsed.port not in (None, 80 if parsed.scheme == "http" else 443)):
+            return ""
+        host = parsed.hostname or ""
+        if any(host == domain or host.endswith("." + domain) for domain in ARTWORK_DOMAINS.get(source, ())):
+            return url
+    except ValueError:
+        pass
+    return ""

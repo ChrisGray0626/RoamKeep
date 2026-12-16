@@ -1,44 +1,12 @@
-"""Build a portable shelf path from metadata, never inventing track numbers."""
+"""根据元数据生成可移植的归档路径，不臆造曲目编号。"""
 import re
 import string
 from pathlib import PurePosixPath
 
-
-DEFAULT_ARCHIVE_PATH = "{album_artist} - {album}/{title}"
+from ..constants import LIBRARY_STATE_PREFIX
 _FIELDS = {"album_artist", "artist", "album", "track", "disc", "track_prefix", "title"}
 _NUMBER = re.compile(r"^\s*(\d{1,4})(?:\s*/\s*(\d{1,4}))?\s*$")
 _WINDOWS_DEVICE = re.compile(r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", re.I)
-
-
-def _component(value):
-    clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(value)).strip(" .")
-    clean = clean.encode("utf-8")[:180].decode("utf-8", errors="ignore").rstrip(" .")
-    if _WINDOWS_DEVICE.match(clean):
-        clean = "_" + clean
-    return clean
-
-
-def _number(value):
-    m = _NUMBER.fullmatch(str(value or ""))
-    return (int(m[1]), int(m[2] or 0)) if m else (0, 0)
-
-
-def normalized_tags(tags):
-    return {str(k).lower().replace(" ", "_").replace("-", "_"): v for k, v in tags.items()}
-
-
-def _first(tags, *names):
-    return next((str(tags[n]).strip() for n in names if tags.get(n) and str(tags[n]).strip()), "")
-
-
-def album_artist(tags):
-    tags = normalized_tags(tags)
-    return _first(tags, "album_artist", "albumartist")
-
-
-def has_track(tags):
-    tags = normalized_tags(tags)
-    return bool(_number(_first(tags, "track", "tracknumber", "track_number"))[0])
 
 
 class ArchiveLayout:
@@ -46,12 +14,13 @@ class ArchiveLayout:
         self.template = template
         if (not template or chr(92) in template or ":" in template or
                 any(part in ("", ".", "..") for part in template.split("/"))):
-            raise ValueError("ARCHIVE_PATH_FORMAT must be a relative path using '/'")
+            raise ValueError("ARCHIVE_FILE_PATH_TEMPLATE must be a relative path using '/'")
         for _, field, fmt, conv in string.Formatter().parse(template):
             if field is not None and (field not in _FIELDS or fmt or conv):
-                raise ValueError(f"unsupported ARCHIVE_PATH_FORMAT placeholder: {field}")
+                raise ValueError(f"unsupported ARCHIVE_FILE_PATH_TEMPLATE placeholder: {field}")
 
     def path(self, tags, extension, *, title, artist, album=""):
+        """用可信标签和模板生成相对于正式库的音乐文件路径。"""
         tags = normalized_tags(tags)
         artist = _first(tags, "artist") or artist
         performer = album_artist(tags) or artist or "Unknown Artist"
@@ -72,9 +41,41 @@ class ArchiveLayout:
                       title=_component(title) or "Unknown Track",
                       track=track_text, disc=disc_text,
                       track_prefix=(prefix + " - " if prefix else ""))
+        # 标签里的斜杠已清理。只有模板里的斜杠能创建目录层级。
         parts = [_component(part) for part in self.template.format_map(values).split("/")]
         if not all(parts):
-            raise ValueError("ARCHIVE_PATH_FORMAT creates a blank path component with available metadata")
+            raise ValueError("ARCHIVE_FILE_PATH_TEMPLATE creates a blank path component with available metadata")
         if not re.fullmatch(r"\.[a-zA-Z0-9]{1,8}", extension):
             raise ValueError("unknown audio extension")
-        return PurePosixPath("Library", *parts[:-1], parts[-1]+extension.lower()).as_posix()
+        return PurePosixPath(LIBRARY_STATE_PREFIX, *parts[:-1], parts[-1] + extension.lower()).as_posix()
+
+
+def album_artist(tags):
+    tags = normalized_tags(tags)
+    return _first(tags, "album_artist", "albumartist")
+
+
+def has_track(tags):
+    tags = normalized_tags(tags)
+    return bool(_number(_first(tags, "track", "tracknumber", "track_number"))[0])
+
+
+def normalized_tags(tags):
+    return {str(k).lower().replace(" ", "_").replace("-", "_"): v for k, v in tags.items()}
+
+
+def _component(value):
+    clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(value)).strip(" .")
+    clean = clean.encode("utf-8")[:180].decode("utf-8", errors="ignore").rstrip(" .")
+    if _WINDOWS_DEVICE.match(clean):
+        clean = "_" + clean
+    return clean
+
+
+def _number(value):
+    m = _NUMBER.fullmatch(str(value or ""))
+    return (int(m[1]), int(m[2] or 0)) if m else (0, 0)
+
+
+def _first(tags, *names):
+    return next((str(tags[n]).strip() for n in names if tags.get(n) and str(tags[n]).strip()), "")

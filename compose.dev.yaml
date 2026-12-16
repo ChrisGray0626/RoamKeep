@@ -1,0 +1,23 @@
+name: roamkeep-dev
+services:
+  navidrome:
+    image: navidrome/navidrome:latest
+    ports:
+      - "127.0.0.1:4533:4533"
+    environment:
+      ND_MUSICFOLDER: /discovery
+      ND_SUBSONIC_DEFAULTREPORTREALPATH: "true"
+    volumes:
+      - "./.dev/navidrome:/data"
+      - "./.dev/discovery:/discovery:ro"
+      - "./.dev/library:/library:ro"
+
+  go-music-api:
+    image: guohuiyuan/go-music-api:latest
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/system/qr_login/sources"]
+      interval: 10s
+      timeout: 3s
+      retries: 6

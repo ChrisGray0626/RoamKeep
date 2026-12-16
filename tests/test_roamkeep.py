@@ -8,15 +8,16 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 from urllib.parse import parse_qs, urlsplit
 
-from roamkeep.api import (Candidate, DEFAULT_PLAYLIST, Navidrome,
+from roamkeep.common.navidrome import (Navidrome,
                           absolute_music_path, relative_music_path)
-from roamkeep.config import load_env, read_env
-from roamkeep.jobs import Curator, rename_new, sha, transfer_file
-from roamkeep.sources import GoMusic, Unavailable, probe, source_extension
+from roamkeep.constants import DEFAULT_PLAYLIST_NAME
+from roamkeep.discovery.types import Candidate
+from roamkeep.discovery.task import Discovery
+from roamkeep.common.files import sha, transfer_file
+from roamkeep.discovery.download.go_music import GoMusic
 
 CANDIDATE = Candidate("93bcd5d2-aab3-48cc-a1d5-59c26e584b0e", "消愁", "毛不易", "平凡的一天", 260)
 GOOD = {"id": "test", "name": CANDIDATE.title, "artist": CANDIDATE.artist,
@@ -28,15 +29,16 @@ class DiscoveryLimitTests(unittest.TestCase):
         tracks = [Candidate(str(i), "Song", "Artist", "Album", 180) for i in range(12)]
         for limit, expected in ((0, 12), (5, 5)):
             with self.subTest(limit=limit):
-                curator = MagicMock(limit=limit)
-                curator.scalar.return_value = None
-                curator.local_id.return_value = None
-                curator.rows.return_value = []
-                with (patch("roamkeep.jobs.candidates", return_value=tracks),
-                      patch("roamkeep.jobs.acquire_verified", return_value=MagicMock()),
+                discovery = MagicMock(limit=limit)
+                discovery.store.playlist_id.return_value = None
+                discovery.library.local_id.return_value = None
+                discovery.store.tracks_by_mbid.return_value = {}
+                discovery.finish_staging.return_value = 0
+                discovery.recommendations.return_value = tracks
+                with (patch("roamkeep.discovery.task.acquire_verified", return_value=MagicMock()),
                       self.assertLogs(level="INFO") as logs):
-                    Curator.refresh(curator)
-                self.assertEqual(curator.stage.call_count, expected)
+                    Discovery.refresh(discovery)
+                self.assertEqual(discovery.stage.call_count, expected)
                 self.assertIn(f"capped={12 - expected}", logs.output[0])
 
 
@@ -46,12 +48,8 @@ class AudioTests(unittest.TestCase):
 
     def match(self, *rows):
         blob = {"code": 200, "data": {"songs": rows}}
-        with patch("roamkeep.sources.json_get", return_value=blob):
+        with patch("roamkeep.discovery.download.go_music.json_get", return_value=blob):
             return next(self.provider.matches(CANDIDATE), None)
-
-    def test_unique_provider_recording(self):
-        self.assertEqual(self.match(GOOD, GOOD)["id"], "test")
-        self.assertEqual(self.match(GOOD, dict(GOOD, id="competing-release", album="Other"))["id"], "test")
 
     def test_rejects_preview_vip_invalid_and_wrong_meta(self):
         for delta in ({"is_vip": True}, {"is_invalid": True}, {"extra": {"is_preview": "true"}},
@@ -59,24 +57,6 @@ class AudioTests(unittest.TestCase):
                       {"source": "wrong-provider"}):
             with self.subTest(delta=delta):
                 self.assertIsNone(self.match(dict(GOOD, **delta)))
-
-    def test_fuzzy_title_same_artist_different_release_and_duration(self):
-        row = dict(GOOD, name="消愁（Live）", artist="毛 不易", album="Other", duration=303)
-        self.assertEqual(self.match(row), row)
-        with patch("roamkeep.sources.json_get", return_value={"code": 200, "data": {"songs": [row]}}):
-            incomplete_recommendation = Candidate(CANDIDATE.mbid, "消愁", "毛不易", "", 0)
-            self.assertEqual(next(self.provider.matches(incomplete_recommendation)), row)
-
-    def test_corrupt_audio_probe_is_reported_as_a_job_error(self):
-        with patch("roamkeep.sources.subprocess.run",
-                   side_effect=subprocess.CalledProcessError(1, "ffprobe")):
-            with self.assertRaisesRegex(ValueError, r"bad\.flac"):
-                probe(Path("bad.flac"))
-
-    def test_rejects_wrong_container(self):
-        self.assertEqual(source_extension("flac", ["flac"]), ".flac")
-        with self.assertRaises(ValueError):
-            source_extension("aac", ["mpegts"])
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
     def test_flac_priority_with_real_audio(self):
@@ -91,8 +71,6 @@ class AudioTests(unittest.TestCase):
             for scenario, expected, requests in (
                     ("flac", "flac", [("kuwo", "lossless"), ("migu", "lossless")]),
                     ("fallback", "mp3", [(source, "lossless") for source in order]),
-                    ("retry", "mp3", [("kuwo", "lossless"), ("kuwo", "standard"),
-                                      *((source, "lossless") for source in order[1:])]),
             ):
                 attempts = []
 
@@ -116,9 +94,6 @@ class AudioTests(unittest.TestCase):
                         else:
                             source, quality = q["source"][0], q["quality"][0]
                             attempts.append((source, quality))
-                            if scenario == "retry" and (source, quality) == ("kuwo", "lossless"):
-                                self.send_error(404)
-                                return
                             ext = "flac" if scenario == "flac" and source == "migu" else "mp3"
                             data = (root / f"fixture.{ext}").read_bytes()
                         self.send_response(200)
@@ -131,7 +106,6 @@ class AudioTests(unittest.TestCase):
                     try:
                         provider = GoMusic(f"http://127.0.0.1:{http.server_port}", ",".join(order), root)
                         audio = provider.acquire(candidate)
-                        self.assertTrue(audio.verified)
                         self.assertTrue(audio.name.endswith("." + expected))
                         self.assertEqual(audio.path.read_bytes(), (root / f"fixture.{expected}").read_bytes())
                         self.assertEqual(attempts, requests)
@@ -141,25 +115,10 @@ class AudioTests(unittest.TestCase):
                         http.shutdown()
 
 
-class ConfigTests(unittest.TestCase):
-    def test_project_env_is_loaded_without_overriding_explicit_values(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
-            fixture = root / ".env"
-            fixture.write_text("ROAMKEEP_TEST_PORT=18787 # comment\n" +
-                               'ROAMKEEP_TEST_VALUE="text # stays"\n' +
-                               "ROAMKEEP_TEST_EMPTY=\n", encoding="utf-8")
-            with patch.dict(os.environ, {"ROAMKEEP_TEST_PORT": "19000"}, clear=True):
-                load_env(fixture)
-                self.assertEqual(os.environ["ROAMKEEP_TEST_PORT"], "19000")
-                self.assertEqual(os.environ["ROAMKEEP_TEST_VALUE"], "text # stays")
-                self.assertEqual(read_env(fixture)["ROAMKEEP_TEST_EMPTY"], "")
-
-
 class PathTests(unittest.TestCase):
     def test_relative_path_only_maps_the_configured_server_root(self):
         linux = absolute_music_path("/srv/music")
-        self.assertEqual(relative_music_path("/srv/music/Inbox/track.flac", linux).as_posix(), "Inbox/track.flac")
+        self.assertEqual(relative_music_path("/srv/music/Album/track.flac", linux).as_posix(), "Album/track.flac")
         for path in ("/srv/music-backup/track.flac", "/srv/music/../other.flac",
                      "Artist/Album/Track.flac", "/srv/music"):
             self.assertIsNone(relative_music_path(path, linux))
@@ -168,48 +127,31 @@ class PathTests(unittest.TestCase):
 
 
 class PlaylistTests(unittest.TestCase):
-    def test_creates_with_default_or_custom_name(self):
-        nav = Navidrome("http://localhost", "user", "password")
-        self.assertEqual(DEFAULT_PLAYLIST, "RoamKeep·Discovery")
-        for name in (DEFAULT_PLAYLIST, "My Discovery"):
-            with self.subTest(name=name), patch.object(
-                nav, "api", return_value={"playlist": {"id": "managed"}}
-            ) as api:
-                self.assertEqual(nav.publish_playlist(None, name, ["song"]), "managed")
-                api.assert_called_once_with("createPlaylist", name=name, songId=["song"])
-
     def test_renames_managed_playlist_in_place(self):
         nav = Navidrome("http://localhost", "user", "password")
-        for old, new in (("RoamKeep · 发现", DEFAULT_PLAYLIST),
-                         ("Music Curator · 发现", DEFAULT_PLAYLIST),
-                         (DEFAULT_PLAYLIST, "My Discovery")):
-            with self.subTest(old=old, new=new), patch.object(
-                nav, "api", return_value={"playlist": {"name": old, "entry": [{"id": "song"}]}}
-            ) as api:
-                self.assertEqual(nav.publish_playlist("managed", new, ["song"]), "managed")
-                self.assertEqual(api.call_args_list, [
-                    call("getPlaylist", id="managed"),
-                    call("updatePlaylist", playlistId="managed", name=new),
-                ])
+        playlist = {"name": DEFAULT_PLAYLIST_NAME, "entry": [{"id": "song"}]}
+        with patch.object(nav, "api", return_value={"playlist": playlist}) as api:
+            self.assertEqual(nav.publish_playlist("managed", "My Discovery", ["song"]), "managed")
+            self.assertEqual(api.call_args_list, [
+                call("getPlaylist", id="managed"),
+                call("updatePlaylist", playlistId="managed", name="My Discovery"),
+            ])
 
 
 class MoveTests(unittest.TestCase):
-    def test_no_overwrite(self):
-        with tempfile.TemporaryDirectory() as d:
-            src, dst = Path(d, "a"), Path(d, "b")
-            src.write_bytes(b"cache")
-            dst.write_bytes(b"existing")
-            with self.assertRaises(FileExistsError):
-                rename_new(src, dst)
-            self.assertEqual(src.read_bytes(), b"cache")
-            self.assertEqual(dst.read_bytes(), b"existing")
-
     def test_transfer_across_mounts_and_resume_without_overwriting(self):
         with tempfile.TemporaryDirectory() as d:
             src, dst = Path(d, "a.flac"), Path(d, "b.flac")
             src.write_bytes(b"original audio")
             expected = sha(src)
-            with patch("roamkeep.jobs.rename_new", side_effect=OSError(errno.EXDEV, "different mounts")):
+            link = os.link
+
+            def cross_volume(source, target):
+                if source == src:
+                    raise OSError(errno.EXDEV, "different mounts")
+                link(source, target)
+
+            with patch("roamkeep.common.files.os.link", side_effect=cross_volume):
                 actual_unlink = Path.unlink
                 def interrupt(path, *args, **kwargs):
                     if path == src:

@@ -1,3 +1,3 @@
-"""Music discovery and archival for Navidrome."""
+"""为 Navidrome 发现并归档音乐。"""
 
-__version__ = "0.1"
+__version__ = "0.2"

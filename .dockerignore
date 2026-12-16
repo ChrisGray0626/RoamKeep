@@ -1,4 +1,7 @@
 **
 !Dockerfile
+!pyproject.toml
+!uv.lock
+!README.md
 !roamkeep/
 !roamkeep/**/*.py
