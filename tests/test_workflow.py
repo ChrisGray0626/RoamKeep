@@ -21,7 +21,7 @@ class JobTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, {
             "DISCOVERY_DIR": str(self.cache), "LIBRARY_DIR": str(self.library),
             "DATA_DIR": str(root / "data"), "LISTENBRAINZ_USER": "fixture",
-            "NAVIDROME_USER": "fixture", "NAVIDROME_PASSWORD": "fixture",
+            "NAVIDROME_API_KEY": "fixture-key",
             "NAVIDROME_URL": "http://localhost", "GO_MUSIC_API_URL": "",
         }, clear=True))
         self.nav = Mock()

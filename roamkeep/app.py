@@ -21,6 +21,11 @@ from .discovery.task import Discovery
 class RoamKeep:
     def __init__(self, env=None, *, nav=None):
         e = os.environ if env is None else env
+        if nav is None:
+            api_key = e.get("NAVIDROME_API_KEY", "").strip()
+            if not api_key:
+                raise ValueError("NAVIDROME_API_KEY must be configured")
+            nav = Navidrome(e["NAVIDROME_URL"], api_key)
         cwd = Path.cwd()
         cache = Path(e.get("DISCOVERY_DIR", cwd / DEFAULT_DISCOVERY_DIR))
         archive = Path(e.get("LIBRARY_DIR", cwd / DEFAULT_LIBRARY_DIR))
@@ -41,8 +46,6 @@ class RoamKeep:
                 source.touch()
                 os.link(source, Path(work, "link"))
 
-        if nav is None:
-            nav = Navidrome(e["NAVIDROME_URL"], e["NAVIDROME_USER"], e["NAVIDROME_PASSWORD"])
         self.library = NavidromeLibrary(nav, cache, archive, reported_cache, reported_archive)
         limit = int(e.get("DISCOVERY_LIMIT") or str(DEFAULT_DISCOVERY_LIMIT))
         if limit < 0:

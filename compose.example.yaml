@@ -8,8 +8,7 @@ services:
         condition: service_healthy
     environment:
       NAVIDROME_URL: YOUR_NAVIDROME_URL
-      NAVIDROME_USER: YOUR_NAVIDROME_USER
-      NAVIDROME_PASSWORD: YOUR_NAVIDROME_PASSWORD
+      NAVIDROME_API_KEY: YOUR_NAVIDROME_API_KEY
       LISTENBRAINZ_USER: YOUR_LISTENBRAINZ_USER
       GO_MUSIC_API_URL: http://go-music-api:8080
       # 仅在需要覆盖默认行为时取消注释。

@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 from urllib.parse import parse_qs, urlsplit
 
+from roamkeep.app import RoamKeep
 from roamkeep.common.navidrome import (Navidrome,
                           absolute_music_path, relative_music_path)
 from roamkeep.constants import DEFAULT_PLAYLIST_NAME
@@ -128,7 +129,7 @@ class PathTests(unittest.TestCase):
 
 class PlaylistTests(unittest.TestCase):
     def test_renames_managed_playlist_in_place(self):
-        nav = Navidrome("http://localhost", "user", "password")
+        nav = Navidrome("http://localhost", "fixture-key")
         playlist = {"name": DEFAULT_PLAYLIST_NAME, "entry": [{"id": "song"}]}
         with patch.object(nav, "api", return_value={"playlist": playlist}) as api:
             self.assertEqual(nav.publish_playlist("managed", "My Discovery", ["song"]), "managed")
@@ -136,6 +137,28 @@ class PlaylistTests(unittest.TestCase):
                 call("getPlaylist", id="managed"),
                 call("updatePlaylist", playlistId="managed", name="My Discovery"),
             ])
+
+
+class NavidromeAuthenticationTests(unittest.TestCase):
+    def test_requires_api_key(self):
+        for env in ({}, {"NAVIDROME_API_KEY": "  "}):
+            with self.subTest(env=env), self.assertRaisesRegex(ValueError, "NAVIDROME_API_KEY"):
+                RoamKeep(env)
+
+    def test_posts_only_api_key_with_playlist_form_parameters(self):
+        nav = Navidrome("http://localhost/navidrome/", "fixture-key")
+        with patch("roamkeep.common.http.urlopen") as urlopen:
+            response = urlopen.return_value.__enter__.return_value
+            response.read.return_value = b'{"subsonic-response":{"status":"ok","playlist":{"id":"new"}}}'
+            self.assertEqual(nav.publish_playlist(None, "My Discovery", ["first", "second"]), "new")
+
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.full_url, "http://localhost/navidrome/rest/createPlaylist.view")
+        self.assertEqual(parse_qs(request.data.decode("ascii")), {
+            "apiKey": ["fixture-key"], "v": ["1.16.1"], "c": ["roamkeep"], "f": ["json"],
+            "name": ["My Discovery"], "songId": ["first", "second"],
+        })
 
 
 class MoveTests(unittest.TestCase):

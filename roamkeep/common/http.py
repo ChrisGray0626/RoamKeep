@@ -9,13 +9,22 @@ from .. import __version__
 
 def json_get(base, params=(), timeout=20):
     url = base + ("?" + urlencode(params, doseq=True) if params else "")
+    return _request_json(url, timeout)
+
+
+def json_post_form(url, params, timeout=20):
+    return _request_json(url, timeout, data=urlencode(params, doseq=True).encode("ascii"))
+
+
+def _request_json(url, timeout, *, data=None):
+    request = Request(url, data=data, headers={"User-Agent": f"RoamKeep/{__version__}"})
     try:
-        with urlopen(Request(url, headers={"User-Agent": f"RoamKeep/{__version__}"}), timeout=timeout) as response:
+        with urlopen(request, timeout=timeout) as response:
             raw = response.read(32 << 20)
             try:
                 return json.loads(raw)
             except (json.JSONDecodeError, UnicodeDecodeError):
-                host = urlsplit(base).hostname
+                host = urlsplit(url).hostname
                 raise RuntimeError(f"{host} returned non-JSON; verify network/API access") from None
     except HTTPError as exc:
         raise RuntimeError(f"HTTP {exc.code}") from None

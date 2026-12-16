@@ -11,9 +11,9 @@ docker compose -f compose.dev.yaml up -d --wait
 uv sync --locked
 ```
 
-打开 [本机 Navidrome](http://127.0.0.1:4533) 创建管理员，再添加路径为 `/library` 的音乐库。开发环境的两个音乐库和 Navidrome 数据都在 `.dev` 下，其中 `.dev/navidrome` 挂载到容器的 `/data`。
+首次启动时，打开 [本机 Navidrome](http://127.0.0.1:4533) 创建初始管理员，再添加路径为 `/library` 的音乐库。开发环境的两个音乐库和 Navidrome 数据都在 `.dev` 下，其中 `.dev/navidrome` 挂载到容器的 `/data`。
 
-将 `.env.example` 复制为项目根目录的 `.env`，填写本机 Navidrome 的账号及 ListenBrainz 用户名。示例地址已指向本机 Docker 端口。
+启动 RoamKeep 前，先用本机 Navidrome 管理员账号在 **设置 → 播放器 → 创建** 中添加播放器。名称可自定。启用 **Report Real Path**，保存前复制绑定到该账号的 API Key。将 `.env.example` 复制为项目根目录的 `.env`，填写 `NAVIDROME_API_KEY` 和 ListenBrainz 用户名。示例地址已指向本机 Docker 端口。账号权限见 [部署说明](README.md#部署)。
 
 从项目目录运行时，RoamKeep 会使用以下默认路径。
 
@@ -39,7 +39,7 @@ uv run --locked python -m roamkeep run
 docker build -t chrisgray0626/roamkeep:dev .
 ```
 
-复制 `compose.example.yaml` 为本机的 `compose.yaml`，将 RoamKeep 的镜像标签改为 `dev`，再按本机实际路径和账号编辑 Compose 配置后运行 `docker compose up -d`。
+复制 `compose.example.yaml` 为本机的 `compose.yaml`，将 RoamKeep 的镜像标签改为 `dev`，再按本机路径和 API Key 编辑 Compose 配置后运行 `docker compose up -d`。
 
 ## 测试
 
@@ -76,4 +76,4 @@ docker compose -f tests/compose.yaml down --volumes
 
 版本号以 `pyproject.toml` 为准。在项目目录执行 `uv version <版本号> --no-sync`，uv 会一起更新项目版本和 `uv.lock`。程序从 `pyproject.toml` 读取版本。
 
-发布新版本时，将 `.github/workflows/docker.yml` 中的 `DOCKER_VERSION` 改为对应版本标签（例如 `v0.2`），与项目版本一起提交。推送 `main` 后，工作流会运行测试并发布 `latest` 及该版本标签。镜像支持 Linux amd64 和 arm64。Pull Request 只运行测试和镜像构建。工作流使用 GitHub Actions Docker 层缓存。
+发布新版本时，同步更新 `pyproject.toml`、`uv.lock` 中的项目版本和 `.github/workflows/docker.yml` 中的 `DOCKER_VERSION`（例如 `v0.3`）。推送 `main` 后，工作流会运行测试并发布 `latest` 及该版本标签。镜像支持 Linux amd64 和 arm64。Pull Request 只运行测试和镜像构建。工作流使用 GitHub Actions Docker 层缓存。

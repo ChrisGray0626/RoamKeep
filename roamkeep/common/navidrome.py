@@ -1,25 +1,22 @@
 """Navidrome API、路径映射和曲目身份核对。"""
-import hashlib
 import re
-import secrets
 import time
 from pathlib import PurePosixPath
 
 from ..constants import DISCOVERY_STATE_PREFIX, LIBRARY_STATE_PREFIX
-from .http import json_get
+from .http import json_post_form
 
 
 class Navidrome:
     """封装 OpenSubsonic 调用，统一处理认证、响应和接口错误。"""
 
-    def __init__(self, url, user, password):
-        self.url, self.user, self.password = url.rstrip("/"), user, password
+    def __init__(self, url, api_key):
+        self.url = url.rstrip("/")
+        self.api_key = api_key
 
     def api(self, method, *, timeout=20, **params):
-        salt = secrets.token_hex(12)
-        token = hashlib.md5((self.password + salt).encode(), usedforsecurity=False).hexdigest()
-        result = json_get(f"{self.url}/rest/{method}.view", {
-            **params, "u": self.user, "t": token, "s": salt,
+        result = json_post_form(f"{self.url}/rest/{method}.view", {
+            **params, "apiKey": self.api_key,
             "v": "1.16.1", "c": "roamkeep", "f": "json",
         }, timeout).get("subsonic-response", {})
         if result.get("status") != "ok":

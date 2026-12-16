@@ -22,7 +22,7 @@ def main():
         parser.error("--dry-run is only valid with cleanup")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
-        # 用户显式传入的环境变量优先。密码里的 ${...} 按原文读取。
+        # 用户显式传入的环境变量优先，.env 中的值按原文读取。
         load_dotenv(Path(".env"), override=False, interpolate=False, encoding="utf-8-sig")
         app = RoamKeep()
         if command == "run":

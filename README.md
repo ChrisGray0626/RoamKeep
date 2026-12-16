@@ -1,21 +1,31 @@
 # RoamKeep
 
-在 Navidrome 的发现歌单试听库外推荐，点收藏后入库。RoamKeep 从 ListenBrainz 的 **Weekly Exploration** 读取推荐，通过 go-music-api 获取可用音频，再让 Navidrome 扫描发现目录。全程使用现有播放器和 Navidrome 账号。
+在 Navidrome 的发现歌单试听库外推荐，点收藏后入库。
+
+RoamKeep 定期读取 ListenBrainz 的 **Weekly Exploration**，通过 go-music-api 获取可用音频，再将曲目加入 Navidrome 的「RoamKeep·Discovery」歌单。用现有播放器试听，收藏想留下的曲目，RoamKeep 就会把它归档到正式音乐库。未收藏的曲目退出当前发现歌单后，会在满足保留条件时自动清理。
 
 ## 部署
 
-准备一个已有的 Navidrome 服务、一个有 Weekly Exploration 歌单的 ListenBrainz 账号，以及 Docker Compose。播放记录由 Navidrome 同步到 ListenBrainz，RoamKeep 仅读取公开歌单。 [Navidrome 音乐发现文档](https://www.navidrome.org/docs/usage/integration/discover-music/)
+### 开始前
 
-1. 准备独立的发现目录、正式归档目录和状态目录。发现目录和正式归档目录必须已存在、可写且支持硬链接。三个目录互不嵌套，发现目录和正式归档目录也应放在 Navidrome 原有音乐目录之外，避免重复扫描。
-2. 将发现目录和正式归档目录挂载到 Navidrome 的 `/discovery` 和 `/library`。在 **设置 → 音乐库** 添加这两个路径，并给 RoamKeep 使用的账号授予访问和扫描权限。开启真实路径报告 `Subsonic.DefaultReportRealPath = true`，以便 RoamKeep 根据接口返回的路径核对曲目。
+- Navidrome v0.65.0 或更高版本。用于试听和收藏的账号需要有管理员权限，并能访问发现库和正式库。
+- 一个已有公开 **Weekly Exploration** 歌单的 ListenBrainz 账号。播放记录由 Navidrome 同步到 ListenBrainz。 [Navidrome 音乐发现文档](https://www.navidrome.org/docs/usage/integration/discover-music/)
+- Docker Compose，以及已存在的发现目录和正式归档目录。两个目录都需要可写，并支持在各自的文件系统内创建硬链接。
+
+### 安装
+
+1. 准备发现目录、正式归档目录和状态目录。三个目录互不嵌套，发现目录和正式归档目录也应放在 Navidrome 原有音乐目录之外，避免重复扫描。
+2. 将下面的挂载添加到 **Navidrome 服务**，用实际宿主机目录替换占位符，再在 **设置 → 音乐库** 添加 `/discovery` 和 `/library`。Navidrome 使用只读挂载，RoamKeep 对同一对宿主机目录使用可写挂载。
 
    ```yaml
    volumes:
-     - "/srv/media/Discovery:/discovery:ro"
-     - "/srv/media/Library:/library:ro"
+     - "/REPLACE_WITH_DISCOVERY_DIRECTORY:/discovery:ro"
+     - "/REPLACE_WITH_LIBRARY_DIRECTORY:/library:ro"
    ```
 
-3. 将 [compose.example.yaml](compose.example.yaml) 复制为 `compose.yaml`。按示例替换三个宿主机目录，音乐目录的宿主机路径要与 Navidrome 挂载的一致。填写 `NAVIDROME_URL`、`NAVIDROME_USER`、`NAVIDROME_PASSWORD` 和 `LISTENBRAINZ_USER`。默认音源服务随 Compose 启动，容器内可通过 `http://go-music-api:8080` 访问。
+3. 启动 RoamKeep 前，先用平时点收藏的 Navidrome 账号登录。该账号需要能访问两个音乐库，并拥有管理员权限，才能调用 `startScan` 扫描新曲目。可在 **设置 → 用户** 中确认账号的 **管理员** 选项。Navidrome 首次安装时创建的第一个账号是管理员。
+4. 在 Navidrome 的 **设置 → 播放器 → 创建** 中添加播放器。名称可自定，例如 `RoamKeep`，以后改名也无需更新 RoamKeep 配置。启用 **Report Real Path**，让 RoamKeep 能按接口返回的真实路径核对曲目。保存前复制生成的 API Key。Key 绑定到这个播放器及当前登录的账号，RoamKeep 会以该账号读取收藏和管理发现歌单。
+5. 将 [compose.example.yaml](compose.example.yaml) 复制为 `compose.yaml`。按示例替换三个宿主机目录，音乐目录的宿主机路径要与 Navidrome 挂载的一致。填写 `NAVIDROME_URL` 和 `LISTENBRAINZ_USER`，将刚复制的 Key 填入 `NAVIDROME_API_KEY`，再启动 RoamKeep。默认音源服务随 Compose 启动，容器内可通过 `http://go-music-api:8080` 访问。
 
    ```sh
    docker compose pull
@@ -23,7 +33,12 @@
    docker compose logs -f roamkeep
    ```
 
-更新时保留挂载到 `/data` 的宿主机目录，里面有下载暂存文件、曲目状态和发现歌单 ID。同一份数据只运行一个后台实例。源码开发和本地测试见 [开发说明](DEVELOPMENT.md)。
+`/data` 存放下载暂存文件、曲目状态和发现歌单 ID。同一份数据只运行一个后台实例。源码开发和本地测试见 [开发说明](DEVELOPMENT.md)。
+
+### 验证部署
+
+1. 首次刷新和扫描完成后，用配置 API Key 时的账号打开 Navidrome，确认「RoamKeep·Discovery」歌单里有可以播放的曲目。若本轮没有匹配到可用音频，先查看 RoamKeep 日志。
+2. 从歌单中选一首尚未收藏和归档的曲目，点击曲目右侧的收藏按钮。等待 RoamKeep 完成归档和 Navidrome 扫描，再到正式库确认曲目已经入库。
 
 ## 日常使用
 

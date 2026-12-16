@@ -1,17 +1,18 @@
 """验证一首推荐曲目从模拟音源进入真实 Navidrome 并随收藏归档。"""
-import hashlib
 import json
 import os
+import secrets
+import string
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
-
 
 NAVIDROME = "http://navidrome:4533"
 USER = "fixture"
@@ -29,6 +30,11 @@ CLI = [sys.executable, "-m", "roamkeep"]
 def main():
     admin = post("/auth/createAdmin", {"username": USER, "password": PASSWORD, "name": "Fixture"})
     post("/api/library", {"name": "Archive fixture", "path": "/library"}, admin["token"])
+    api_key = "nds_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(22))
+    post("/api/player", {"name": "RoamKeep fixture", "apiKey": api_key,
+                         "reportRealPath": True, "scrobbleEnabled": True}, admin["token"])
+    nav = partial(subsonic, api_key)
+    assert nav("tokenInfo")["tokenInfo"]["username"] == USER
 
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
@@ -45,18 +51,18 @@ def main():
             server.start()
             try:
                 url = f"http://127.0.0.1:{upstream.server_port}"
-                env = dict(os.environ, NAVIDROME_URL=NAVIDROME, NAVIDROME_USER=USER,
-                           NAVIDROME_PASSWORD=PASSWORD, GO_MUSIC_API_URL=url,
+                env = dict(os.environ, NAVIDROME_URL=NAVIDROME, NAVIDROME_API_KEY=api_key,
+                           GO_MUSIC_API_URL=url,
                            LISTENBRAINZ_URL=url, LISTENBRAINZ_USER=USER,
                            PLAYLIST_NAME=PLAYLIST, ARCHIVE_SECONDS="1")
-                verify_archive(work, env, sample)
+                verify_archive(work, env, sample, nav)
             finally:
                 upstream.shutdown()
                 server.join()
     print("PASS: discovery playlist, favorite archive, lyrics and playback history", flush=True)
 
 
-def verify_archive(work, env, sample):
+def verify_archive(work, env, sample, nav):
     worker_log = work / "worker.log"
     with worker_log.open("w", encoding="utf-8") as output:
         worker = subprocess.Popen([*CLI, "run"], env=env, stdout=output, stderr=output)
@@ -140,11 +146,10 @@ def post(path, data, token=None):
         return json.load(response)
 
 
-def nav(endpoint, **params):
-    salt = "fixture"
-    token = hashlib.md5((PASSWORD + salt).encode(), usedforsecurity=False).hexdigest()
-    query = urlencode(dict(u=USER, s=salt, t=token, v="1.16.1", c="fixture", f="json", **params))
-    with urlopen(f"{NAVIDROME}/rest/{endpoint}.view?{query}", timeout=10) as response:
+def subsonic(api_key, endpoint, **params):
+    form = urlencode(dict(apiKey=api_key, v="1.16.1", c="fixture", f="json", **params))
+    request = Request(f"{NAVIDROME}/rest/{endpoint}.view", data=form.encode("ascii"))
+    with urlopen(request, timeout=10) as response:
         result = json.load(response)["subsonic-response"]
     assert result["status"] == "ok", result
     return result
