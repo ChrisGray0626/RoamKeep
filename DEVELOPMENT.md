@@ -74,6 +74,6 @@ docker compose -f tests/compose.yaml down --volumes
 
 此部分供项目维护者使用。镜像仓库是 [`chrisgray0626/roamkeep`](https://hub.docker.com/r/chrisgray0626/roamkeep)。在 GitHub 仓库 **Settings → Secrets and variables → Actions → Repository secrets** 中配置 `DOCKERHUB_USERNAME=chrisgray0626` 和 `DOCKERHUB_TOKEN`。
 
-发布前只修改 `roamkeep/__init__.py` 中的 `__version__`。RoamKeep 直接从源码运行，`pyproject.toml` 将应用版本声明为动态值，`uv.lock` 继续锁定依赖版本。
+版本号以 `pyproject.toml` 为准。在项目目录执行 `uv version <版本号> --no-sync`，uv 会一起更新项目版本和 `uv.lock`。程序从 `pyproject.toml` 读取版本。
 
 推送 `main` 会运行测试并发布 `latest`；推送 `v*` 标签会发布同名版本。每次推送还会生成 `sha-<完整提交哈希>` 标签。镜像支持 Linux amd64 和 arm64；Pull Request 只测试和构建，不发布。工作流使用 GitHub Actions Docker 层缓存。
