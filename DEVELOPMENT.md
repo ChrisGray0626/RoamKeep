@@ -76,4 +76,4 @@ docker compose -f tests/compose.yaml down --volumes
 
 版本号以 `pyproject.toml` 为准。在项目目录执行 `uv version <版本号> --no-sync`，uv 会一起更新项目版本和 `uv.lock`。程序从 `pyproject.toml` 读取版本。
 
-推送 `main` 会运行测试并发布 `latest`；推送 `v*` 标签会发布同名版本。每次推送还会生成 `sha-<完整提交哈希>` 标签。镜像支持 Linux amd64 和 arm64；Pull Request 只测试和构建，不发布。工作流使用 GitHub Actions Docker 层缓存。
+发布新版本时，将 `.github/workflows/docker.yml` 中的 `DOCKER_VERSION` 改为对应版本标签（例如 `v0.2`），与项目版本一起提交。推送 `main` 后，工作流会运行测试并发布 `latest` 及该版本标签。镜像支持 Linux amd64 和 arm64。Pull Request 只运行测试和镜像构建。工作流使用 GitHub Actions Docker 层缓存。
